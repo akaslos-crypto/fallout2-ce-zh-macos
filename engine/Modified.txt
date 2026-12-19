@@ -1,0 +1,11 @@
+Fallout 2 Community Edition 1.2.0 • Modified edition for macOS
+非官方中文修改版 • fallout2-ce-zh-macos 0.1.0
+
+Based on alexbatalov/fallout2-ce v1.2.0, distributed under the attached
+Sustainable Use License 1.0. Modified for offline Chinese text, UI and captions,
+Chinese line wrapping, macOS fullscreen, NPC combat and damage-log fixes.
+The localization comes from the player's local build using the Interwise
+translation and NovaRain's FO2_UPU_TChinese. No affiliation or endorsement
+by the original authors or game publishers is implied.
+
+Keep the built app, game assets, fonts and save files local.

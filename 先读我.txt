@@ -1,0 +1,18 @@
+辐射 2 · Mac 中文安装工具   v0.1.0 测试版
+
+请自备英文版 Fallout 2，预留至少 1 GB 空间。
+已测 Apple Silicon。需要 macOS 12 或更新版本、Apple 命令行工具和 Python 3.9+。
+
+1   解压整个目录，双击 Install.command。
+2   选中同时包含 master.dat、critter.dat 和 patch000.dat 的游戏目录。
+3   点击「开始安装」。结束后点「在访达中显示」，打开 Fallout2-ZH.app。
+
+若缺少 Apple 命令行工具，可在终端运行 xcode-select --install。
+首次安装会从 GitHub 下载 CE 源码、SDL2 和汉化资源。离线用法见 docs/BUILD.md。
+安装完成后无需联网。按 ⌘ + 回车可切换全屏。
+
+请保留生成目录的完整结构。存档位于应用旁的 data/SAVEGAME。
+此工具不会导入旧存档。迁移前请备份完整存档目录。
+
+非官方免费修改版。使用范围、致谢和限制见 README.md 与 engine/LICENSE.md。
+分享时请只分享本安装工具，勿上传安装生成的游戏。

@@ -1,0 +1,1677 @@
+diff --git a/src/character_editor.cc b/src/character_editor.cc
+index 70563ec..04220d4 100644
+--- a/src/character_editor.cc
++++ b/src/character_editor.cc
+@@ -45,6 +45,7 @@
+ #include "window_manager.h"
+ #include "word_wrap.h"
+ #include "worldmap.h"
++#include "zh.h"
+ 
+ namespace fallout {
+ 
+@@ -4969,14 +4970,23 @@ static int characterEditorDrawCardWithOptions(int graphicId, const char* name, c
+ 
+     fontSetCurrent(102);
+ 
+-    fontDrawText(gCharacterEditorWindowBuffer + 640 * 272 + 348, name, 640, 640, _colorTable[0]);
+     int nameFontLineHeight = fontGetLineHeight();
+-    if (attributes != NULL) {
+-        int nameWidth = fontGetStringWidth(name);
+-
++    int nameWidth;
++    if (zhHas(name)) {
++        nameWidth = zhDrawCardLabel(gCharacterEditorWindowBuffer + 640 * 276 + 348, 640, 265, 17, name);
++    } else {
++        fontDrawText(gCharacterEditorWindowBuffer + 640 * 272 + 348, name, 265, 640, _colorTable[0]);
++        nameWidth = fontGetStringWidth(name);
++    }
++    if (attributes != NULL && nameWidth + 8 < 265) {
+         fontSetCurrent(101);
+-        int attributesFontLineHeight = fontGetLineHeight();
+-        fontDrawText(gCharacterEditorWindowBuffer + 640 * (268 + nameFontLineHeight - attributesFontLineHeight) + 348 + nameWidth + 8, attributes, 640, 640, _colorTable[0]);
++        int available = 265 - nameWidth - 8;
++        if (zhHas(attributes)) {
++            zhDrawCardLabel(gCharacterEditorWindowBuffer + 640 * 280 + 348 + nameWidth + 8, 640, available, 12, attributes);
++        } else {
++            int attributesFontLineHeight = fontGetLineHeight();
++            fontDrawText(gCharacterEditorWindowBuffer + 640 * (268 + nameFontLineHeight - attributesFontLineHeight) + 348 + nameWidth + 8, attributes, available, 640, _colorTable[0]);
++        }
+     }
+ 
+     windowDrawLine(gCharacterEditorWindow, 348, nameFontLineHeight + 272, 613, nameFontLineHeight + 272, _colorTable[0]);
+@@ -4984,24 +4994,26 @@ static int characterEditorDrawCardWithOptions(int graphicId, const char* name, c
+ 
+     fontSetCurrent(101);
+ 
+-    int descriptionFontLineHeight = fontGetLineHeight();
++    if (!zhDrawCardText(gCharacterEditorWindowBuffer + 640 * 309 + 348, 640, 136 + extraDescriptionWidth, 126, description)) {
++        int descriptionFontLineHeight = fontGetLineHeight();
+ 
+-    short beginnings[WORD_WRAP_MAX_COUNT];
+-    short beginningsCount;
+-    if (wordWrap(description, extraDescriptionWidth + 136, beginnings, &beginningsCount) != 0) {
+-        // TODO: Leaking graphic handle.
+-        return -1;
+-    }
++        short beginnings[WORD_WRAP_MAX_COUNT];
++        short beginningsCount;
++        if (wordWrap(description, extraDescriptionWidth + 136, beginnings, &beginningsCount) != 0) {
++            // TODO: Leaking graphic handle.
++            return -1;
++        }
+ 
+-    int y = 315;
+-    for (short i = 0; i < beginningsCount - 1; i++) {
+-        short beginning = beginnings[i];
+-        short ending = beginnings[i + 1];
+-        char c = description[ending];
+-        description[ending] = '\0';
+-        fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 348, description + beginning, 640, 640, _colorTable[0]);
+-        description[ending] = c;
+-        y += descriptionFontLineHeight;
++        int y = 315;
++        for (short i = 0; i < beginningsCount - 1 && y + descriptionFontLineHeight <= 437; i++) {
++            short beginning = beginnings[i];
++            short ending = beginnings[i + 1];
++            char c = description[ending];
++            description[ending] = '\0';
++            fontDrawText(gCharacterEditorWindowBuffer + 640 * y + 348, description + beginning, 640, 640, _colorTable[0]);
++            description[ending] = c;
++            y += descriptionFontLineHeight;
++        }
+     }
+ 
+     if (graphicId != gCharacterEditorCardFrmId || strcmp(name, gCharacterEditorCardTitle) != 0) {
+@@ -5010,7 +5022,7 @@ static int characterEditorDrawCardWithOptions(int graphicId, const char* name, c
+         }
+     }
+ 
+-    strcpy(gCharacterEditorCardTitle, name);
++    snprintf(gCharacterEditorCardTitle, sizeof(gCharacterEditorCardTitle), "%s", name);
+     gCharacterEditorCardFrmId = graphicId;
+     gCharacterEditorCardDrawn = true;
+ 
+@@ -6671,14 +6683,19 @@ static int perkDialogDrawCard(int frmId, const char* name, const char* rank, cha
+     fontSetCurrent(102);
+     int nameHeight = fontGetLineHeight();
+ 
+-    fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 27 + 280, name, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, _colorTable[0]);
++    int titleWidth;
++    if (zhHas(name)) {
++        titleWidth = zhDrawCardLabel(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 31 + 280, PERK_WINDOW_WIDTH, 265, 17, name);
++    } else {
++        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 27 + 280, name, 265, PERK_WINDOW_WIDTH, _colorTable[0]);
++        titleWidth = fontGetStringWidth(name);
++    }
+ 
+-    if (rank != NULL) {
+-        int rankX = fontGetStringWidth(name) + 280 + 8;
++    if (rank != NULL && titleWidth + 8 < 265) {
++        int rankX = titleWidth + 280 + 8;
+         fontSetCurrent(101);
+-
+         int rankHeight = fontGetLineHeight();
+-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * (23 + nameHeight - rankHeight) + rankX, rank, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, _colorTable[0]);
++        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * (23 + nameHeight - rankHeight) + rankX, rank, 545 - rankX, PERK_WINDOW_WIDTH, _colorTable[0]);
+     }
+ 
+     windowDrawLine(gPerkDialogWindow, 280, 27 + nameHeight, 545, 27 + nameHeight, _colorTable[0]);
+@@ -6686,28 +6703,30 @@ static int perkDialogDrawCard(int frmId, const char* name, const char* rank, cha
+ 
+     fontSetCurrent(101);
+ 
+-    int yStep = fontGetLineHeight() + 1;
+-    int y = 70;
++    if (!zhDrawCardText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * 64 + 280, PERK_WINDOW_WIDTH, 133 + extraDescriptionWidth, 126, description)) {
++        int yStep = fontGetLineHeight() + 1;
++        int y = 70;
+ 
+-    short beginnings[WORD_WRAP_MAX_COUNT];
+-    short count;
+-    if (wordWrap(description, 133 + extraDescriptionWidth, beginnings, &count) != 0) {
+-        // FIXME: Leaks handle.
+-        return -1;
+-    }
++        short beginnings[WORD_WRAP_MAX_COUNT];
++        short count;
++        if (wordWrap(description, 133 + extraDescriptionWidth, beginnings, &count) != 0) {
++            // FIXME: Leaks handle.
++            return -1;
++        }
+ 
+-    for (int index = 0; index < count - 1; index++) {
+-        char* beginning = description + beginnings[index];
+-        char* ending = description + beginnings[index + 1];
++        for (int index = 0; index < count - 1 && y + yStep - 1 <= 194; index++) {
++            char* beginning = description + beginnings[index];
++            char* ending = description + beginnings[index + 1];
+ 
+-        char ch = *ending;
+-        *ending = '\0';
++            char ch = *ending;
++            *ending = '\0';
+ 
+-        fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 280, beginning, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, _colorTable[0]);
++            fontDrawText(gPerkDialogWindowBuffer + PERK_WINDOW_WIDTH * y + 280, beginning, PERK_WINDOW_WIDTH, PERK_WINDOW_WIDTH, _colorTable[0]);
+ 
+-        *ending = ch;
++            *ending = ch;
+ 
+-        y += yStep;
++            y += yStep;
++        }
+     }
+ 
+     if (frmId != gPerkDialogCardFrmId || strcmp(gPerkDialogCardTitle, name) != 0) {
+@@ -6716,7 +6735,7 @@ static int perkDialogDrawCard(int frmId, const char* name, const char* rank, cha
+         }
+     }
+ 
+-    strcpy(gPerkDialogCardTitle, name);
++    snprintf(gPerkDialogCardTitle, sizeof(gPerkDialogCardTitle), "%s", name);
+     gPerkDialogCardFrmId = frmId;
+     gPerkDialogCardDrawn = true;
+ 
+diff --git a/src/character_selector.cc b/src/character_selector.cc
+index 275a2d4..d05a328 100644
+--- a/src/character_selector.cc
++++ b/src/character_selector.cc
+@@ -34,6 +34,8 @@
+ #include "trait.h"
+ #include "window_manager.h"
+ 
++#include "zh.h"
++
+ namespace fallout {
+ 
+ #define CS_WINDOW_WIDTH (640)
+@@ -617,12 +619,12 @@ static bool characterSelectorWindowRenderStats()
+     MessageListItem messageListItem;
+ 
+     int oldFont = fontGetCurrent();
+-    fontSetCurrent(101);
++    fontSetCurrent(100);
+ 
+     fontGetCharacterWidth(0x20);
+ 
+     int vh = fontGetLineHeight();
+-    int y = 40;
++    int y = 35;
+ 
+     // NAME
+     str = objectGetName(gDude);
+@@ -632,7 +634,7 @@ static bool characterSelectorWindowRenderStats()
+     fontDrawText(gCharacterSelectorWindowBuffer + CS_WINDOW_WIDTH * y + CS_WINDOW_NAME_MID_X - (length / 2), text, 160, CS_WINDOW_WIDTH, _colorTable[992]);
+ 
+     // STRENGTH
+-    y += vh + vh + vh;
++    y += vh + 4;
+ 
+     value = critterGetStat(gDude, STAT_STRENGTH);
+     str = statGetName(STAT_STRENGTH);
+@@ -750,7 +752,7 @@ static bool characterSelectorWindowRenderStats()
+     length = fontGetStringWidth(text);
+     fontDrawText(gCharacterSelectorWindowBuffer + CS_WINDOW_WIDTH * y + CS_WINDOW_PRIMARY_STAT_MID_X, text, length, CS_WINDOW_WIDTH, _colorTable[992]);
+ 
+-    y += vh; // blank line
++    y += 3; // extra spacing
+ 
+     // HIT POINTS
+     y += vh;
+@@ -806,19 +808,19 @@ static bool characterSelectorWindowRenderStats()
+     // MELEE DAMAGE
+     y += vh;
+ 
+-    str = statGetName(STAT_ARMOR_CLASS);
++    str = statGetName(STAT_MELEE_DAMAGE);
+     strcpy(text, str);
+ 
+     length = fontGetStringWidth(text);
+     fontDrawText(gCharacterSelectorWindowBuffer + CS_WINDOW_WIDTH * y + CS_WINDOW_SECONDARY_STAT_MID_X - length, text, length, CS_WINDOW_WIDTH, _colorTable[992]);
+ 
+-    value = critterGetStat(gDude, STAT_ARMOR_CLASS);
++    value = critterGetStat(gDude, STAT_MELEE_DAMAGE);
+     snprintf(text, sizeof(text), " %d", value);
+ 
+     length = fontGetStringWidth(text);
+     fontDrawText(gCharacterSelectorWindowBuffer + CS_WINDOW_WIDTH * y + CS_WINDOW_SECONDARY_STAT_MID_X, text, length, CS_WINDOW_WIDTH, _colorTable[992]);
+ 
+-    y += vh; // blank line
++    y += 3; // extra spacing
+ 
+     // SKILLS
+     int skills[DEFAULT_TAGGED_SKILLS];
+@@ -863,7 +865,7 @@ static bool characterSelectorWindowRenderStats()
+ static bool characterSelectorWindowRenderBio()
+ {
+     int oldFont = fontGetCurrent();
+-    fontSetCurrent(101);
++    fontSetCurrent(100);
+ 
+     char path[COMPAT_MAX_PATH];
+     snprintf(path, sizeof(path), "%s.bio", gCustomPremadeCharacterDescriptions[gCurrentPremadeCharacter].fileName);
+@@ -871,11 +873,12 @@ static bool characterSelectorWindowRenderBio()
+ 
+     File* stream = fileOpen(path, "rt");
+     if (stream != NULL) {
+-        int y = 40;
+-        int lineHeight = fontGetLineHeight();
++        int y = 34;
++        int lineHeight = fontGetLineHeight() + 1;
+ 
+         char string[256];
+-        while (fileReadString(string, 256, stream) && y < 260) {
++        while (fileReadString(string, 256, stream) && y < 264) {
++            string[strcspn(string, "\r\n")] = 0;
+             fontDrawText(gCharacterSelectorWindowBuffer + CS_WINDOW_WIDTH * y + CS_WINDOW_BIO_X, string, CS_WINDOW_WIDTH - CS_WINDOW_BIO_X, CS_WINDOW_WIDTH, _colorTable[992]);
+             y += lineHeight;
+         }
+diff --git a/src/combat.cc b/src/combat.cc
+index 2daecf6..5522861 100644
+--- a/src/combat.cc
++++ b/src/combat.cc
+@@ -121,7 +121,7 @@ static void _check_for_death(Object* a1, int a2, int* a3);
+ static void _set_new_results(Object* a1, int a2);
+ static void _damage_object(Object* a1, int damage, bool animated, int a4, Object* a5);
+ static void combatCopyDamageAmountDescription(char* dest, size_t size, Object* critter_obj, int damage);
+-static void combatAddDamageFlagsDescription(char* a1, int flags, Object* a3);
++static void combatAddDamageFlagsDescription(char* a1, size_t capacity, int flags, Object* a3);
+ static void _combat_standup(Object* a1);
+ static void _print_tohit(unsigned char* dest, int dest_pitch, int a3);
+ static char* hitLocationGetName(Object* critter, int hitLocation);
+@@ -4910,10 +4910,10 @@ void _combat_display(Attack* attack)
+     }
+ 
+     if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-        strcpy(you, messageListItem.text);
++        snprintf(you, sizeof(you), "%s", messageListItem.text);
+     }
+ 
+-    int baseMessageId;
++    int baseMessageId = 600;
+     if (mainCritter == gDude) {
+         mainCritterName = you;
+         if (critterGetStat(gDude, STAT_GENDER) == GENDER_MALE) {
+@@ -4930,7 +4930,7 @@ void _combat_display(Attack* attack)
+         }
+     }
+ 
+-    char text[280];
++    char text[1024] = {};
+     if (attack->defender != NULL
+         && attack->oops != NULL
+         && attack->defender != attack->oops
+@@ -4981,7 +4981,7 @@ void _combat_display(Attack* attack)
+             }
+         }
+ 
+-        strcat(text, ".");
++        strlcat(text, ".", sizeof(text));
+ 
+         displayMonitorAddMessage(text);
+     }
+@@ -5067,11 +5067,11 @@ void _combat_display(Attack* attack)
+                 if (settings.preferences.combat_messages && (attack->attackerFlags & DAM_CRITICAL) != 0 && attack->criticalMessageId != -1) {
+                     messageListItem.num = attack->criticalMessageId;
+                     if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-                        strcat(text, messageListItem.text);
++                        strlcat(text, messageListItem.text, sizeof(text));
+                     }
+ 
+                     if ((attack->defenderFlags & DAM_DEAD) != 0) {
+-                        strcat(text, ".");
++                        strlcat(text, ".", sizeof(text));
+                         displayMonitorAddMessage(text);
+ 
+                         if (attack->defender == gDude) {
+@@ -5097,10 +5097,10 @@ void _combat_display(Attack* attack)
+                         }
+                     }
+                 } else {
+-                    combatAddDamageFlagsDescription(text, attack->defenderFlags, attack->defender);
++                    combatAddDamageFlagsDescription(text, sizeof(text), attack->defenderFlags, attack->defender);
+                 }
+ 
+-                strcat(text, ".");
++                strlcat(text, ".", sizeof(text));
+ 
+                 displayMonitorAddMessage(text);
+             }
+@@ -5137,9 +5137,9 @@ void _combat_display(Attack* attack)
+                 }
+             }
+ 
+-            combatAddDamageFlagsDescription(text, attack->attackerFlags, attack->attacker);
++            combatAddDamageFlagsDescription(text, sizeof(text), attack->attackerFlags, attack->attacker);
+ 
+-            strcat(text, ".");
++            strlcat(text, ".", sizeof(text));
+ 
+             displayMonitorAddMessage(text);
+         }
+@@ -5147,8 +5147,8 @@ void _combat_display(Attack* attack)
+         if ((attack->attackerFlags & DAM_HIT) != 0 || (attack->attackerFlags & DAM_CRITICAL) == 0) {
+             if (attack->attackerDamage > 0) {
+                 combatCopyDamageAmountDescription(text, sizeof(text), attack->attacker, attack->attackerDamage);
+-                combatAddDamageFlagsDescription(text, attack->attackerFlags, attack->attacker);
+-                strcat(text, ".");
++                combatAddDamageFlagsDescription(text, sizeof(text), attack->attackerFlags, attack->attacker);
++                strlcat(text, ".", sizeof(text));
+                 displayMonitorAddMessage(text);
+             }
+         }
+@@ -5158,8 +5158,8 @@ void _combat_display(Attack* attack)
+         Object* critter = attack->extras[index];
+         if ((critter->data.critter.combat.results & DAM_DEAD) == 0) {
+             combatCopyDamageAmountDescription(text, sizeof(text), critter, attack->extrasDamage[index]);
+-            combatAddDamageFlagsDescription(text, attack->extrasFlags[index], critter);
+-            strcat(text, ".");
++            combatAddDamageFlagsDescription(text, sizeof(text), attack->extrasFlags[index], critter);
++            strlcat(text, ".", sizeof(text));
+ 
+             displayMonitorAddMessage(text);
+         }
+@@ -5171,6 +5171,7 @@ static void combatCopyDamageAmountDescription(char* dest, size_t size, Object* c
+ {
+     MessageListItem messageListItem;
+     char text[40];
++    dest[0] = 0;
+     char* name;
+ 
+     int messageId;
+@@ -5186,7 +5187,7 @@ static void combatCopyDamageAmountDescription(char* dest, size_t size, Object* c
+         // 506 - You
+         messageListItem.num = messageId + 6;
+         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-            strcpy(text, messageListItem.text);
++            snprintf(text, sizeof(text), "%s", messageListItem.text);
+         }
+ 
+         name = text;
+@@ -5226,7 +5227,7 @@ static void combatCopyDamageAmountDescription(char* dest, size_t size, Object* c
+ }
+ 
+ // 0x425BA4
+-static void combatAddDamageFlagsDescription(char* dest, int flags, Object* critter)
++static void combatAddDamageFlagsDescription(char* dest, size_t capacity, int flags, Object* critter)
+ {
+     MessageListItem messageListItem;
+ 
+@@ -5253,19 +5254,19 @@ static void combatAddDamageFlagsDescription(char* dest, int flags, Object* critt
+         // " and "
+         messageListItem.num = 108;
+         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-            strcat(dest, messageListItem.text);
++            strlcat(dest, messageListItem.text, capacity);
+         }
+ 
+         // were killed
+         messageListItem.num = num + 7;
+         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-            strcat(dest, messageListItem.text);
++            strlcat(dest, messageListItem.text, capacity);
+         }
+ 
+         return;
+     }
+ 
+-    int bit = 1;
++    unsigned int bit = 1;
+     int flagsListLength = 0;
+     int flagsList[32];
+     for (int index = 0; index < 32; index++) {
+@@ -5277,23 +5278,23 @@ static void combatAddDamageFlagsDescription(char* dest, int flags, Object* critt
+ 
+     if (flagsListLength != 0) {
+         for (int index = 0; index < flagsListLength - 1; index++) {
+-            strcat(dest, ", ");
++            strlcat(dest, ", ", capacity);
+ 
+             messageListItem.num = num + flagsList[index];
+             if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-                strcat(dest, messageListItem.text);
++                strlcat(dest, messageListItem.text, capacity);
+             }
+         }
+ 
+         // " and "
+         messageListItem.num = 108;
+         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-            strcat(dest, messageListItem.text);
++            strlcat(dest, messageListItem.text, capacity);
+         }
+ 
+         messageListItem.num = num + flagsList[flagsListLength - 1];
+         if (messageListGetItem(&gCombatMessageList, &messageListItem)) {
+-            strcat(dest, messageListItem.text);
++            strlcat(dest, messageListItem.text, capacity);
+         }
+     }
+ }
+diff --git a/src/combat_ai.cc b/src/combat_ai.cc
+index 797d9e0..627a9cf 100644
+--- a/src/combat_ai.cc
++++ b/src/combat_ai.cc
+@@ -1440,7 +1440,7 @@ static int aiFindAttackers(Object* critter, Object** whoHitMePtr, Object** whoHi
+         *whoHitFriendPtr = NULL;
+     }
+ 
+-    if (*whoHitByFriendPtr != NULL) {
++    if (whoHitByFriendPtr != NULL) {
+         *whoHitByFriendPtr = NULL;
+     }
+ 
+@@ -1511,8 +1511,7 @@ static Object* _ai_danger_source(Object* a1)
+     bool ignoreFleeingCritters = false;
+     int attackWho;
+ 
+-    Object* targets[4];
+-    targets[0] = NULL;
++    Object* targets[4] = {};
+ 
+     if (objectIsPartyMember(a1)) {
+         int disposition = aiGetDisposition(a1);
+diff --git a/src/display_monitor.cc b/src/display_monitor.cc
+index f28e589..15ca16c 100644
+--- a/src/display_monitor.cc
++++ b/src/display_monitor.cc
+@@ -17,6 +17,7 @@
+ #include "sfall_config.h"
+ #include "svga.h"
+ #include "text_font.h"
++#include "zh.h"
+ #include "window_manager.h"
+ 
+ namespace fallout {
+@@ -35,7 +36,7 @@ namespace fallout {
+ 
+ #define DISPLAY_MONITOR_HALF_HEIGHT (DISPLAY_MONITOR_HEIGHT / 2)
+ 
+-#define DISPLAY_MONITOR_FONT (101)
++#define DISPLAY_MONITOR_FONT (100)
+ 
+ #define DISPLAY_MONITOR_BEEP_DELAY (500U)
+ 
+@@ -256,6 +257,53 @@ void displayMonitorAddMessage(char* str)
+         }
+     }
+ 
++    if (zhHas(str)) {
++        // A Chinese line uses the full-width atlas bullet, not the Latin font's
++        // narrower marker. Reserve its actual advance before taking any bytes.
++        knobWidth = fontGetLineHeight();
++        const char* p = str;
++        while (*p != '\0') {
++            char* dest = gDisplayMonitorLines[_disp_start];
++            const int limit = DISPLAY_MONITOR_LINE_LENGTH - 1 - (knob != '\0' ? 1 : 0);
++            const int fit = zhFit(p, DISPLAY_MONITOR_WIDTH - _max_disp - knobWidth);
++            // A custom interface bar can be wider than one 80-byte line.
++            // Match the byte limit only on complete character boundaries.
++            int n = 0;
++            while (n < fit && n < limit) {
++                const auto c = static_cast<unsigned char>(p[n]);
++                const int step = c >= 0xA1 && c <= 0xFE
++                        && static_cast<unsigned char>(p[n + 1]) >= 0x81
++                        && static_cast<unsigned char>(p[n + 1]) <= 0xFE
++                    ? 2 : 1;
++                if (n + step > fit || n + step > limit) break;
++                n += step;
++            }
++            // If wrapping would split a damage number or leave it stranded at
++            // the right edge, start the next line with the complete number.
++            if (n > 0 && p[n] != '\0') {
++                int tail = n;
++                while (tail > 0 && p[tail-1] >= '0' && p[tail-1] <= '9') --tail;
++                if (tail > 0 && tail < n && p[n] != '.') n = tail;
++            }
++            if (n == 0 && *p != '\r' && *p != '\n') break;
++            if (knob != '\0') {
++                *dest++ = knob;
++                knob = '\0';
++                knobWidth = 0;
++            }
++            memcpy(dest, p, n);
++            dest[n] = '\0';
++            _disp_start = (_disp_start + 1) % gDisplayMonitorLinesCapacity;
++            p += n;
++            if (*p == '\r') ++p;
++            if (*p == '\n') ++p;
++        }
++        fontSetCurrent(oldFont);
++        _disp_curr = _disp_start;
++        displayMonitorRefresh();
++        return;
++    }
++
+     // TODO: Refactor these two loops.
+     char* v1 = NULL;
+     while (true) {
+diff --git a/src/fpattern.h b/src/fpattern.h
+new file mode 100644
+index 0000000..6ef7a1a
+--- /dev/null
++++ b/src/fpattern.h
+@@ -0,0 +1,5 @@
++#pragma once
++#include <fnmatch.h>
++static inline int fpattern_match(const char* pattern,const char* name) {
++    return fnmatch(pattern, name, FNM_NOESCAPE | FNM_CASEFOLD) == 0;
++}
+diff --git a/src/game_dialog.cc b/src/game_dialog.cc
+index c0924e9..9d64444 100644
+--- a/src/game_dialog.cc
++++ b/src/game_dialog.cc
+@@ -3,6 +3,8 @@
+ #include <assert.h>
+ #include <stdio.h>
+ #include <string.h>
++#include <string>
++#include <vector>
+ 
+ #include "actions.h"
+ #include "animation.h"
+@@ -40,6 +42,7 @@
+ #include "text_object.h"
+ #include "tile.h"
+ #include "window_manager.h"
++#include "zh.h"
+ 
+ namespace fallout {
+ 
+@@ -103,7 +106,7 @@ typedef struct GameDialogOptionEntry {
+     int proc;
+     int btn;
+     int field_14;
+-    char text[900];
++    char text[2048];
+     int field_39C;
+ } GameDialogOptionEntry;
+ 
+@@ -525,11 +528,19 @@ static int dword_58F4E0;
+ // important role.
+ //
+ // 0x58F4E4
+-static char gDialogReplyText[900];
++static char gDialogReplyText[4096];
+ 
+ // 0x58FF70
+ static GameDialogOptionEntry gDialogOptionEntries[DIALOG_OPTION_ENTRIES_CAPACITY];
+ 
++// Oversize translated choices are paged as whole options. Keep the original
++// indices so keyboard shortcuts and script procedures remain unchanged.
++static int zhOptionPage = 0;
++static int zhOptionPages = 1;
++static int zhOptionStarts[DIALOG_OPTION_ENTRIES_CAPACITY + 1];
++static int zhPageButtons[2] = { -1, -1 };
++static void drawOptionPage();
++
+ // 0x596C30
+ static int _talkOldFont;
+ 
+@@ -886,7 +897,7 @@ int _gdialogInitFromScript(int headFid, int reaction)
+     _boxesWereDisabled = indicatorBarHide();
+     gGameDialogSpeakerIsPartyMember = objectIsPartyMember(gGameDialogSpeaker);
+     _oldFont = fontGetCurrent();
+-    fontSetCurrent(101);
++    fontSetCurrent(100);
+     dialogSetReplyWindow(135, 225, 379, 58, NULL);
+     dialogSetReplyColor(0.3f, 0.3f, 0.3f);
+     dialogSetOptionWindow(127, 335, 393, 117, NULL);
+@@ -1151,7 +1162,7 @@ int gameDialogSetTextReply(Program* program, int messageListId, const char* text
+     gDialogReplyMessageListId = -4;
+     gDialogReplyMessageId = -4;
+ 
+-    strcpy(gDialogReplyText, text);
++    snprintf(gDialogReplyText, sizeof(gDialogReplyText), "%s", text);
+ 
+     gGameDialogOptionEntriesLength = 0;
+ 
+@@ -1766,7 +1777,7 @@ int _gdProcessInit()
+     // CE: Move red buttons init to `_gdialogInitFromScript`.
+ 
+     _talkOldFont = fontGetCurrent();
+-    fontSetCurrent(101);
++    fontSetCurrent(100);
+ 
+     return 0;
+ 
+@@ -1790,6 +1801,12 @@ err:
+ // 0x446454
+ void _gdProcessCleanup()
+ {
++    for (int& button : zhPageButtons) {
++        if (button != -1) {
++            buttonDestroy(button);
++            button = -1;
++        }
++    }
+     for (int index = 0; index < gGameDialogOptionEntriesLength; index++) {
+         GameDialogOptionEntry* optionEntry = &(gDialogOptionEntries[index]);
+ 
+@@ -1870,8 +1887,7 @@ int _gdProcess()
+     unsigned int tick = getTicks();
+     int pageCount = 0;
+     int pageIndex = 0;
+-    int pageOffsets[10];
+-    pageOffsets[0] = 0;
++    std::vector<int> pageOffsets(1, 0);
+     for (;;) {
+         sharedFpsLimiter.mark();
+ 
+@@ -1932,7 +1948,7 @@ int _gdProcess()
+                 if (getTicksBetween(v6, tick) >= 10000 || keyCode == KEY_SPACE) {
+                     pageCount++;
+                     pageIndex++;
+-                    pageOffsets[pageCount] = dword_58F4E0;
++                    pageOffsets.push_back(dword_58F4E0);
+                     gameDialogRenderReply();
+                     tick = v6;
+                     if (!dword_58F4E0) {
+@@ -1959,7 +1975,7 @@ int _gdProcess()
+                         tick = v6;
+                         pageIndex++;
+                         pageCount++;
+-                        pageOffsets[pageCount] = dword_58F4E0;
++                        pageOffsets.push_back(dword_58F4E0);
+                         v18 = 0;
+                         gameDialogRenderReply();
+                     }
+@@ -1967,22 +1983,33 @@ int _gdProcess()
+             }
+         }
+ 
++        if (zhOptionPages > 1) {
++            int delta = (keyCode == KEY_ARROW_LEFT || keyCode == KEY_PAGE_UP) ? -1
++                : (keyCode == KEY_ARROW_RIGHT || keyCode == KEY_PAGE_DOWN) ? 1 : 0;
++            if (delta && zhOptionPage + delta >= 0 && zhOptionPage + delta < zhOptionPages) {
++                _gdProcessCleanup();
++                zhOptionPage += delta;
++                drawOptionPage();
++            }
++        }
++
+         if (keyCode != -1) {
+-            if (keyCode >= 1200 && keyCode <= 1250) {
++            if (keyCode >= 1200 && keyCode < 1200 + gGameDialogOptionEntriesLength) {
+                 gameDialogOptionOnMouseEnter(keyCode - 1200);
+-            } else if (keyCode >= 1300 && keyCode <= 1330) {
++            } else if (keyCode >= 1300 && keyCode < 1300 + gGameDialogOptionEntriesLength) {
+                 gameDialogOptionOnMouseExit(keyCode - 1300);
+-            } else if (keyCode >= 48 && keyCode <= 57) {
++            } else if ((keyCode >= 48 && keyCode <= 57)
++                || (keyCode >= 1400 && keyCode < 1400 + gGameDialogOptionEntriesLength)) {
+                 // SFALL: Prevents from using 0 to escape from dialogue at any time.
+                 if (keyCode == KEY_0 && gGameDialogFix) {
+                     continue;
+                 }
+ 
+-                int v11 = keyCode - 49;
++                int v11 = keyCode >= 1400 ? keyCode - 1400 : keyCode - 49;
+                 if (v11 < gGameDialogOptionEntriesLength) {
+                     pageCount = 0;
+                     pageIndex = 0;
+-                    pageOffsets[0] = 0;
++                    pageOffsets.assign(1, 0);
+                     _gdReplyTooBig = 0;
+ 
+                     if (_gdProcessChoice(v11) == -1) {
+@@ -2097,7 +2124,7 @@ void gameDialogOptionOnMouseEnter(int index)
+     memset(&dummy, 0, sizeof(dummy));
+ 
+     GameDialogOptionEntry* dialogOptionEntry = index != -1 ? &(gDialogOptionEntries[index]) : &dummy;
+-    if (dialogOptionEntry->btn == 0) {
++    if (dialogOptionEntry->btn == 0 || dialogOptionEntry->field_14 < 0) {
+         return;
+     }
+ 
+@@ -2147,6 +2174,7 @@ void gameDialogOptionOnMouseEnter(int index)
+ void gameDialogOptionOnMouseExit(int index)
+ {
+     GameDialogOptionEntry* dialogOptionEntry = &(gDialogOptionEntries[index]);
++    if (dialogOptionEntry->field_14 < 0) return;
+ 
+     _optionRect.left = 0;
+     _optionRect.top = dialogOptionEntry->field_14;
+@@ -2223,13 +2251,7 @@ void _gdProcessUpdate()
+     _replyRect.right = 374;
+     _replyRect.bottom = 58;
+ 
+-    _optionRect.left = 5;
+-    _optionRect.top = 5;
+-    _optionRect.right = 388;
+-    _optionRect.bottom = 112;
+-
+     _demo_copy_title(gGameDialogReplyWindow);
+-    _demo_copy_options(gGameDialogOptionsWindow);
+ 
+     if (gDialogReplyMessageListId > 0) {
+         char* s = _scr_get_msg_str_speech(gDialogReplyMessageListId, gDialogReplyMessageId, 1);
+@@ -2244,36 +2266,13 @@ void _gdProcessUpdate()
+ 
+     gameDialogRenderReply();
+ 
+-    int color = _colorTable[992] | 0x2000000;
+-
+-    bool hasEmpathy = perkGetRank(gDude, PERK_EMPATHY) != 0;
+-
+-    int width = _optionRect.right - _optionRect.left - 4;
+-
+     MessageListItem messageListItem;
+-
+-    int v21 = 0;
+-
++    bool hasChinese = false;
++    int totalHeight = 0;
++    int rowHeights[DIALOG_OPTION_ENTRIES_CAPACITY];
+     for (int index = 0; index < gGameDialogOptionEntriesLength; index++) {
+         GameDialogOptionEntry* dialogOptionEntry = &(gDialogOptionEntries[index]);
+ 
+-        if (hasEmpathy) {
+-            switch (dialogOptionEntry->reaction) {
+-            case GAME_DIALOG_REACTION_GOOD:
+-                color = _colorTable[31] | 0x2000000;
+-                break;
+-            case GAME_DIALOG_REACTION_NEUTRAL:
+-                color = _colorTable[992] | 0x2000000;
+-                break;
+-            case GAME_DIALOG_REACTION_BAD:
+-                color = _colorTable[31744] | 0x2000000;
+-                break;
+-            default:
+-                debugPrint("\nError: dialog: Empathy Perk: invalid reaction!");
+-                break;
+-            }
+-        }
+-
+         if (dialogOptionEntry->messageListId >= 0) {
+             char* text = _scr_get_msg_str_speech(dialogOptionEntry->messageListId, dialogOptionEntry->messageId, 0);
+             if (text == NULL) {
+@@ -2329,14 +2328,83 @@ void _gdProcessUpdate()
+             }
+         }
+ 
++        hasChinese |= zhHas(dialogOptionEntry->text);
++        rowHeights[index] = _text_num_lines(dialogOptionEntry->text, 383) * fontGetLineHeight() + 2;
++        totalHeight += rowHeights[index];
++    }
++
++    zhOptionStarts[0] = 0;
++    zhOptionPage = 0;
++    zhOptionPages = 1;
++    if (hasChinese && totalHeight > 107) {
++        int used = 0;
++        for (int index = 0; index < gGameDialogOptionEntriesLength; ++index) {
++            if (used > 0 && used + rowHeights[index] > 107 - fontGetLineHeight()) {
++                zhOptionStarts[zhOptionPages++] = index;
++                used = 0;
++            }
++            used += rowHeights[index];
++        }
++    }
++    zhOptionStarts[zhOptionPages] = gGameDialogOptionEntriesLength;
++    drawOptionPage();
++    gameDialogRenderCaps();
++    windowRefresh(gGameDialogReplyWindow);
++}
++
++static void drawOptionPage()
++{
++    _demo_copy_options(gGameDialogOptionsWindow);
++    _optionRect = {5, 5, 388, 112};
++    const int width = _optionRect.right - _optionRect.left - 4;
++    int color = _colorTable[992] | 0x2000000;
++    const bool hasEmpathy = perkGetRank(gDude, PERK_EMPATHY) != 0;
++    for (int index = 0; index < gGameDialogOptionEntriesLength; ++index) {
++        gDialogOptionEntries[index].field_14 = -1;
++    }
++    if (zhOptionPages > 1) {
++        int h = fontGetLineHeight();
++        _optionRect.bottom -= h;
++        int footerY = _optionRect.bottom + 2;
++        char counter[24];
++        snprintf(counter, sizeof(counter), "%d / %d", zhOptionPage + 1, zhOptionPages);
++        unsigned char* footer = windowGetBuffer(gGameDialogOptionsWindow) + GAME_DIALOG_OPTIONS_WINDOW_WIDTH * footerY;
++        fontDrawText(footer + (393 - fontGetStringWidth(counter)) / 2, counter, 96, 393, color);
++        for (int side = 0; side < 2; ++side) {
++            if (side == 0 ? zhOptionPage == 0 : zhOptionPage + 1 == zhOptionPages) continue;
++            int x = side ? 236 : 112;
++            fontDrawText(footer + x + 10, side ? "[ >> ]" : "[ << ]", 45, 393, _colorTable[32747]);
++            zhPageButtons[side] = buttonCreate(gGameDialogOptionsWindow, x, footerY, 45, h,
++                -1, -1, -1, side ? KEY_ARROW_RIGHT : KEY_ARROW_LEFT, nullptr, nullptr, nullptr, 0);
++        }
++    }
++    for (int index = zhOptionStarts[zhOptionPage]; index < zhOptionStarts[zhOptionPage + 1]; ++index) {
++        GameDialogOptionEntry* dialogOptionEntry = &gDialogOptionEntries[index];
++        if (hasEmpathy) {
++            switch (dialogOptionEntry->reaction) {
++            case GAME_DIALOG_REACTION_GOOD:
++                color = _colorTable[31] | 0x2000000;
++                break;
++            case GAME_DIALOG_REACTION_NEUTRAL:
++                color = _colorTable[992] | 0x2000000;
++                break;
++            case GAME_DIALOG_REACTION_BAD:
++                color = _colorTable[31744] | 0x2000000;
++                break;
++            default:
++                debugPrint("\nError: dialog: Empathy Perk: invalid reaction!");
++                break;
++            }
++        }
++
+         int v11 = _text_num_lines(dialogOptionEntry->text, _optionRect.right - _optionRect.left) * fontGetLineHeight() + _optionRect.top + 2;
+-        if (v11 < _optionRect.bottom) {
++        if (v11 <= _optionRect.bottom) {
+             int y = _optionRect.top;
+ 
+             dialogOptionEntry->field_39C = v11;
+             dialogOptionEntry->field_14 = y;
+ 
+-            if (index == 0) {
++            if (index == zhOptionStarts[zhOptionPage]) {
+                 y = 0;
+             }
+ 
+@@ -2351,23 +2419,17 @@ void _gdProcessUpdate()
+ 
+             _optionRect.top += 2;
+ 
+-            dialogOptionEntry->btn = buttonCreate(gGameDialogOptionsWindow, 2, y, width, _optionRect.top - y - 4, 1200 + index, 1300 + index, -1, 49 + index, NULL, NULL, NULL, 0);
++            dialogOptionEntry->btn = buttonCreate(gGameDialogOptionsWindow, 2, y, width, _optionRect.top - y - 4, 1200 + index, 1300 + index, -1, index < 9 ? 49 + index : 1400 + index, NULL, NULL, NULL, 0);
+             if (dialogOptionEntry->btn != -1) {
+                 buttonSetCallbacks(dialogOptionEntry->btn, _gsound_red_butt_press, _gsound_red_butt_release);
+             } else {
+                 debugPrint("\nError: Can't create button!");
+             }
+         } else {
+-            if (!v21) {
+-                v21 = 1;
+-            } else {
+-                debugPrint("Error: couldn't make button because it went below the window.\n");
+-            }
++            debugPrint("Error: couldn't make button because it went below the window.\n");
+         }
+     }
+ 
+-    gameDialogRenderCaps();
+-    windowRefresh(gGameDialogReplyWindow);
+     windowRefresh(gGameDialogOptionsWindow);
+ }
+ 
+@@ -3016,9 +3078,39 @@ void _gdialog_scroll_subwin(int win, int a2, unsigned char* a3, unsigned char* a
+     }
+ }
+ 
++// Use the same breakpoints for measuring option hit areas and rendering.
++// Tabs, hard breaks and the single-byte option bullet must never consume
++// the first byte of the following line.
++static int zhDialogLines(const char* text, int width, unsigned char* buffer,
++    Rect* rect, int* offset, int height, int pitch, int color, bool indent)
++{
++    const char* p = text + (offset ? *offset : 0);
++    int lines = 0;
++    while (*p) {
++        if (buffer && rect->top + fontGetLineHeight() > rect->bottom) break;
++        int n = zhFit(p, width);
++        if (n <= 0 && *p != '\r' && *p != '\n') break;
++        if (buffer && n > 0) {
++            const std::string line(p, n);
++            int x = (indent || p == text) ? 10 : 0;
++            fontDrawText(buffer + pitch * rect->top + x, line.c_str(), width, pitch, color);
++        }
++        p += n;
++        if (*p == '\r') ++p;
++        if (*p == '\n') ++p;
++        ++lines;
++        if (rect) rect->top += height;
++    }
++    if (offset) *offset = *p ? static_cast<int>(p - text) : 0;
++    return lines;
++}
++
+ // 0x447F64
+ int _text_num_lines(const char* a1, int a2)
+ {
++    if (zhHas(a1)) {
++        return zhDialogLines(a1, a2, nullptr, nullptr, nullptr, 0, 0, 0, false);
++    }
+     int width = fontGetStringWidth(a1);
+ 
+     int v1 = 0;
+@@ -3042,6 +3134,12 @@ static int text_to_rect_wrapped(unsigned char* buffer, Rect* rect, char* string,
+ // 0x447FA0
+ int gameDialogDrawText(unsigned char* buffer, Rect* rect, char* string, int* a4, int height, int pitch, int color, int a7)
+ {
++    if (zhHas(string)) {
++        zhDialogLines(string, rect->right - rect->left, a7 ? buffer : nullptr, rect,
++            a4, height, pitch, color, a7 != 1);
++        return rect->top;
++    }
++
+     char* start;
+     if (a4 != NULL) {
+         start = string + *a4;
+diff --git a/src/game_movie.cc b/src/game_movie.cc
+index b4253a8..27456b1 100644
+--- a/src/game_movie.cc
++++ b/src/game_movie.cc
+@@ -221,7 +221,7 @@ int gameMoviePlay(int movie, int flags)
+         windowSetTextColor(1.0, 1.0, 1.0);
+ 
+         oldFont = fontGetCurrent();
+-        windowSetFont(101);
++        windowSetFont(103);
+     }
+ 
+     bool cursorWasHidden = cursorIsHidden();
+diff --git a/src/input.cc b/src/input.cc
+index e18cb02..592bfa7 100644
+--- a/src/input.cc
++++ b/src/input.cc
+@@ -1090,6 +1090,14 @@ void _GNW95_process_message()
+             break;
+         case SDL_KEYDOWN:
+         case SDL_KEYUP:
++            if (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_GUI)) {
++                if (e.type == SDL_KEYDOWN && e.key.repeat == 0 && gSdlWindow != nullptr) {
++                    const bool fs = (SDL_GetWindowFlags(gSdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
++                    SDL_SetWindowFullscreen(gSdlWindow, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
++                    if (fs) SDL_SetWindowPosition(gSdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
++                }
++                break;
++            }
+             if (!keyboardIsDisabled()) {
+                 keyboardData.key = e.key.keysym.scancode;
+                 keyboardData.down = (e.key.state & SDL_PRESSED) != 0;
+diff --git a/src/interface.cc b/src/interface.cc
+index 7d492c3..ac18acd 100644
+--- a/src/interface.cc
++++ b/src/interface.cc
+@@ -35,7 +35,25 @@
+ #include "tile.h"
+ #include "window_manager.h"
+ 
++#include "zhdraw.h"
+ namespace fallout {
++static unsigned char* hudLabel(FrmImage& img, int slot, const char* caption){
++    static unsigned char labels[8][48*24];
++    int width=img.getWidth(), height=img.getHeight();
++    if(width<30||width>48||height<16||height>24)return img.getData();
++    auto* dest=labels[slot];
++    memcpy(dest,img.getData(),width*height);
++    const int h=12,offset=slot&1;
++    const int origin=(height-h)/2+offset;
++    for(int y=(height-h)/2;y<(height-h)/2+h+1;++y){
++        for(int x=4;x<width-4;++x){
++            dest[y*width+x]=_colorTable[(4<<10)|(4<<5)|3];
++        }
++    }
++    zhDraw(dest+origin*width+(width-24)/2+offset,width,24,h,caption,
++        offset?_colorTable[21138]:_colorTable[29558],0,_cmap);
++    return dest;
++}
+ 
+ // The width of connectors in the indicator box.
+ //
+@@ -357,7 +375,7 @@ int interfaceInit()
+         return intface_fatal_error(-1);
+     }
+ 
+-    gInventoryButton = buttonCreate(gInterfaceBarWindow, 211 + gInterfaceBarContentOffset, 40, 32, 21, -1, -1, -1, KEY_LOWERCASE_I, _inventoryButtonNormalFrmImage.getData(), _inventoryButtonPressedFrmImage.getData(), NULL, 0);
++    gInventoryButton = buttonCreate(gInterfaceBarWindow, 211 + gInterfaceBarContentOffset, 40, 32, 21, -1, -1, -1, KEY_LOWERCASE_I, hudLabel(_inventoryButtonNormalFrmImage, 0, "背包"), hudLabel(_inventoryButtonPressedFrmImage, 1, "背包"), NULL, 0);
+     if (gInventoryButton == -1) {
+         // NOTE: Uninline.
+         return intface_fatal_error(-1);
+@@ -430,7 +448,7 @@ int interfaceInit()
+         return intface_fatal_error(-1);
+     }
+ 
+-    gMapButton = buttonCreate(gInterfaceBarWindow, 526 + gInterfaceBarContentOffset, 39, 41, 19, -1, -1, -1, KEY_TAB, _mapButtonNormalFrmImage.getData(), _mapButtonPressedFrmImage.getData(), NULL, BUTTON_FLAG_TRANSPARENT);
++    gMapButton = buttonCreate(gInterfaceBarWindow, 526 + gInterfaceBarContentOffset, 39, 41, 19, -1, -1, -1, KEY_TAB, hudLabel(_mapButtonNormalFrmImage, 2, "地图"), hudLabel(_mapButtonPressedFrmImage, 3, "地图"), NULL, BUTTON_FLAG_TRANSPARENT);
+     if (gMapButton == -1) {
+         // NOTE: Uninline.
+         return intface_fatal_error(-1);
+@@ -451,7 +469,7 @@ int interfaceInit()
+         return intface_fatal_error(-1);
+     }
+ 
+-    gPipboyButton = buttonCreate(gInterfaceBarWindow, 526 + gInterfaceBarContentOffset, 77, 41, 19, -1, -1, -1, KEY_LOWERCASE_P, _pipboyButtonNormalFrmImage.getData(), _pipboyButtonPressedFrmImage.getData(), NULL, 0);
++    gPipboyButton = buttonCreate(gInterfaceBarWindow, 526 + gInterfaceBarContentOffset, 77, 41, 19, -1, -1, -1, KEY_LOWERCASE_P, hudLabel(_pipboyButtonNormalFrmImage, 6, "终端"), hudLabel(_pipboyButtonPressedFrmImage, 7, "终端"), NULL, 0);
+     if (gPipboyButton == -1) {
+         // NOTE: Uninline.
+         return intface_fatal_error(-1);
+@@ -472,7 +490,7 @@ int interfaceInit()
+         return intface_fatal_error(-1);
+     }
+ 
+-    gCharacterButton = buttonCreate(gInterfaceBarWindow, 526 + gInterfaceBarContentOffset, 58, 41, 19, -1, -1, -1, KEY_LOWERCASE_C, _characterButtonNormalFrmImage.getData(), _characterButtonPressedFrmImage.getData(), NULL, 0);
++    gCharacterButton = buttonCreate(gInterfaceBarWindow, 526 + gInterfaceBarContentOffset, 58, 41, 19, -1, -1, -1, KEY_LOWERCASE_C, hudLabel(_characterButtonNormalFrmImage, 4, "人物"), hudLabel(_characterButtonPressedFrmImage, 5, "人物"), NULL, 0);
+     if (gCharacterButton == -1) {
+         // NOTE: Uninline.
+         return intface_fatal_error(-1);
+diff --git a/src/inventory.cc b/src/inventory.cc
+index 2d1b832..2a29311 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -5,6 +5,7 @@
+ #include <string.h>
+ 
+ #include <algorithm>
++#include <string>
+ 
+ #include "actions.h"
+ #include "animation.h"
+@@ -43,6 +44,7 @@
+ #include "stat.h"
+ #include "svga.h"
+ #include "text_font.h"
++#include "zh.h"
+ #include "tile.h"
+ #include "window_manager.h"
+ 
+@@ -3543,6 +3545,24 @@ static void inventoryRenderItemDescription(char* string)
+     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
+     windowBuffer += INVENTORY_WINDOW_WIDTH * INVENTORY_SUMMARY_Y + INVENTORY_SUMMARY_X;
+ 
++    if (zhHas(string)) {
++        const int lineHeight = fontGetLineHeight();
++        const char* p = string;
++        while (*p != '\0' && _inven_display_msg_line < 17 && (_inven_display_msg_line + 2) * lineHeight <= 188) {
++            const int n = zhFit(p, 152);
++            if (n <= 0 && *p != '\r' && *p != '\n') break;
++            ++_inven_display_msg_line;
++            const std::string line(p, n);
++            fontDrawText(windowBuffer + INVENTORY_WINDOW_WIDTH * _inven_display_msg_line * lineHeight,
++                line.c_str(), 152, INVENTORY_WINDOW_WIDTH, _colorTable[992]);
++            p += n;
++            if (*p == '\r') ++p;
++            if (*p == '\n') ++p;
++        }
++        fontSetCurrent(oldFont);
++        return;
++    }
++
+     char* c = string;
+     while (c != NULL && *c != '\0') {
+         _inven_display_msg_line += 1;
+diff --git a/src/loadsave.cc b/src/loadsave.cc
+index b581086..b63b7f5 100644
+--- a/src/loadsave.cc
++++ b/src/loadsave.cc
+@@ -1994,12 +1994,13 @@ static void _DrawInfoBox(int a1)
+             short beginnings[WORD_WRAP_MAX_COUNT];
+             short count;
+             if (wordWrap(_str, 164, beginnings, &count) == 0) {
+-                for (int index = 0; index < count - 1; index += 1) {
++                for (int index = 0; index < count - 1 && y + v2 <= 314; index += 1) {
+                     char* beginning = _str + beginnings[index];
+                     char* ending = _str + beginnings[index + 1];
+                     char c = *ending;
+                     *ending = '\0';
+                     fontDrawText(gLoadSaveWindowBuffer + LS_WINDOW_WIDTH * y + 399, beginning, 164, LS_WINDOW_WIDTH, color);
++                    *ending = c;
+                     y += v2 + 2;
+                 }
+             }
+diff --git a/src/main.cc b/src/main.cc
+index 03cf886..9ad2c6c 100644
+--- a/src/main.cc
++++ b/src/main.cc
+@@ -42,6 +42,8 @@
+ #include "word_wrap.h"
+ #include "worldmap.h"
+ 
++#include "zh.h"
++
+ namespace fallout {
+ 
+ #define MAIN_MENU_WINDOW_WIDTH 640
+@@ -333,7 +335,7 @@ int falloutMain(int argc, char** argv)
+ // 0x480CC0
+ static bool falloutInit(int argc, char** argv)
+ {
+-    if (gameInitWithOptions("FALLOUT II", false, 0, 0, argc, argv) == -1) {
++    if (gameInitWithOptions("Fallout II CE | 中文修改版", false, 0, 0, argc, argv) == -1) {
+         return false;
+     }
+ 
+@@ -735,7 +737,8 @@ static int _mainDeathGrabTextFile(const char* fileName, char* dest)
+         return -1;
+     }
+ 
+-    while (true) {
++    int maxLength = 511;
++    while (maxLength-- > 0) {
+         int c = fileReadChar(stream);
+         if (c == -1) {
+             break;
+@@ -775,6 +778,21 @@ static int _mainDeathWordWrap(char* text, int width, short* beginnings, short* c
+         return -1;
+     }
+ 
++    if (zhHas(text)) {
++        char lines[512];
++        --*count;
++        int pos=0;
++        for (int i=0;i<*count;i++){
++            int begin=beginnings[i], len=beginnings[i+1]-begin;
++            if (len<0 || pos+len+1>512) return -1;
++            memcpy(lines+pos,text+begin,len);
++            beginnings[i]=pos;
++            pos+=len;
++            lines[pos++]=0;
++        }
++        memcpy(text,lines,pos);
++        return 0;
++    }
+     // TODO: Probably wrong.
+     *count -= 1;
+ 
+@@ -785,7 +803,7 @@ static int _mainDeathWordWrap(char* text, int width, short* beginnings, short* c
+             beginnings[index]--;
+         }
+ 
+-        if (p != NULL) {
++        if (p >= text) {
+             *p = '\0';
+             beginnings[index]++;
+         }
+@@ -864,6 +882,7 @@ static int mainMenuWindowInit()
+     // Version.
+     char version[VERSION_MAX];
+     versionGetVersion(version, sizeof(version));
++    snprintf(version, sizeof(version), "CE 1.2.0  /  ZH MOD");
+     len = fontGetStringWidth(version);
+     windowDrawText(gMainMenuWindow, version, 0, 615 - len, 460, fontSettings | 0x06000000);
+ 
+diff --git a/src/message.cc b/src/message.cc
+index f8a83ea..b34753f 100644
+--- a/src/message.cc
++++ b/src/message.cc
+@@ -16,6 +16,8 @@
+ #include "settings.h"
+ #include "sfall_config.h"
+ 
++#include "zh.h"
++
+ namespace fallout {
+ 
+ #define BADWORD_LENGTH_MAX 80
+@@ -264,6 +266,7 @@ bool messageListLoad(MessageList* messageList, const char* path)
+             goto err;
+         }
+ 
++        zhMessage(path, entry.num, text, sizeof(text));
+         if (!_message_add(messageList, &entry)) {
+             debugPrint("\nError adding message.\n", localized_path);
+             goto err;
+diff --git a/src/movie.cc b/src/movie.cc
+index da13177..ab815ec 100644
+--- a/src/movie.cc
++++ b/src/movie.cc
+@@ -21,6 +21,8 @@
+ #include "window.h"
+ #include "window_manager.h"
+ 
++#include "zh.h"
++
+ namespace fallout {
+ 
+ typedef struct MovieSubtitleListNode {
+@@ -766,6 +768,8 @@ static void movieRenderSubtitles()
+ 
+     int v1 = fontGetLineHeight();
+     int v2 = (480 - _lastMovieH - _lastMovieY - v1) / 2 + _lastMovieH + _lastMovieY;
++    // Keep subtitle redraws inside the actual 640x480 movie surface.
++    if (v2 > 480 - _subtitleH) v2 = 480 - _subtitleH;
+ 
+     if (_subtitleH + v2 > _windowGetYres()) {
+         _subtitleH = _windowGetYres() - v2;
+@@ -794,9 +798,9 @@ static void movieRenderSubtitles()
+         _windowWrapLine(gMovieWindow, gMovieSubtitleHead->text, _subtitleW, _subtitleH, 0, v2, _colorTable[colorIndex] | 0x2000000, TEXT_ALIGNMENT_CENTER);
+ 
+         Rect rect;
+-        rect.right = _subtitleW;
++        rect.right = _subtitleW - 1;
+         rect.top = v2;
+-        rect.bottom = v2 + _subtitleH;
++        rect.bottom = v2 + _subtitleH - 1;
+         rect.left = 0;
+         windowRefreshRect(gMovieWindow, &rect);
+ 
+diff --git a/src/svga.cc b/src/svga.cc
+index bdcc9b1..7edd4e6 100644
+--- a/src/svga.cc
++++ b/src/svga.cc
+@@ -185,16 +185,18 @@ int _init_vesa_mode(int width, int height)
+ int _GNW95_init_window(int width, int height, bool fullscreen)
+ {
+     if (gSdlWindow == NULL) {
+-        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengl");
++        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
++        SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "1");
++        SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+ 
+         if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+             return -1;
+         }
+ 
+-        Uint32 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
++        Uint32 windowFlags = SDL_WINDOW_ALLOW_HIGHDPI;
+ 
+         if (fullscreen) {
+-            windowFlags |= SDL_WINDOW_FULLSCREEN;
++            windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+         }
+ 
+         gSdlWindow = SDL_CreateWindow(gProgramWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, windowFlags);
+@@ -419,8 +421,11 @@ static void destroyRenderer()
+ 
+ void handleWindowSizeChanged()
+ {
+-    destroyRenderer();
+-    createRenderer(screenGetWidth(), screenGetHeight());
++    // SDL2 automatically resizes the native renderer. Keep the indexed surface alive.
++    if (gSdlRenderer && gSdlSurface) {
++        SDL_RenderSetLogicalSize(gSdlRenderer, gSdlSurface->w, gSdlSurface->h);
++        SDL_BlitSurface(gSdlSurface, NULL, gSdlTextureSurface, NULL);
++    }
+ }
+ 
+ void renderPresent()
+diff --git a/src/text_font.cc b/src/text_font.cc
+index a77c16d..b8eaced 100644
+--- a/src/text_font.cc
++++ b/src/text_font.cc
+@@ -8,6 +8,8 @@
+ #include "memory.h"
+ #include "platform_compat.h"
+ 
++#include "zh.h"
++
+ namespace fallout {
+ 
+ // The maximum number of text fonts.
+@@ -285,6 +287,7 @@ void fontSetCurrent(int font)
+         gCurrentFont = font;
+ 
+         fontManager->setCurrentProc(font);
++        zhAttach(fontManager);
+     }
+ }
+ 
+diff --git a/src/window.cc b/src/window.cc
+index fd9e9d8..feec337 100644
+--- a/src/window.cc
++++ b/src/window.cc
+@@ -22,6 +22,8 @@
+ #include "widget.h"
+ #include "window_manager.h"
+ 
++#include "zh.h"
++
+ namespace fallout {
+ 
+ #define MANAGED_WINDOW_COUNT (16)
+@@ -1028,6 +1030,26 @@ char** _windowWordWrap(char* string, int maxLength, int a3, int* substringListLe
+     char** substringList = NULL;
+     int substringListLength = 0;
+ 
++    if (zhHas(string)) {
++        char* p = string;
++        while (*p) {
++            const int n = zhFit(p, maxLength - a3);
++            if (!n && *p != '\n' && *p != '\r') break;
++            size_t size = sizeof(char*) * (substringListLength + 1);
++            if (substringList) substringList = (char**)internal_realloc_safe(substringList, size, __FILE__, __LINE__);
++            else substringList = (char**)internal_malloc_safe(size, __FILE__, __LINE__);
++            char* line = (char*)internal_malloc_safe(n+1, __FILE__, __LINE__);
++            memcpy(line, p, n);
++            line[n] = 0;
++            substringList[substringListLength++] = line;
++            p += n;
++            if (*p == '\r') ++p;
++            if (*p == '\n') ++p;
++            a3 = 0;
++        }
++        *substringListLengthPtr = substringListLength;
++        return substringList;
++    }
+     char* start = string;
+     char* pch = string;
+     int v1 = a3;
+diff --git a/src/word_wrap.cc b/src/word_wrap.cc
+index 9953418..ed8d86f 100644
+--- a/src/word_wrap.cc
++++ b/src/word_wrap.cc
+@@ -5,6 +5,7 @@
+ #include <string.h>
+ 
+ #include "text_font.h"
++#include "zh.h"
+ 
+ namespace fallout {
+ 
+@@ -18,6 +19,27 @@ int wordWrap(const char* string, int width, short* breakpoints, short* breakpoin
+         breakpoints[index] = -1;
+     }
+ 
++    // Offsets are byte positions, including the final NUL's position. Most
++    // callers temporarily terminate the line by writing at that position.
++    if (zhHas(string)) {
++        const char* p = string;
++        while (*p != '\0') {
++            if (*breakpointsLengthPtr >= WORD_WRAP_MAX_COUNT) {
++                return -1;
++            }
++            const int n = zhFit(p, width);
++            if (n <= 0 && *p != '\r' && *p != '\n') {
++                return -1;
++            }
++            p += n;
++            if (*p == '\r') ++p;
++            if (*p == '\n') ++p;
++            if (p - string > 32767) return -1;
++            breakpoints[(*breakpointsLengthPtr)++] = static_cast<short>(p - string);
++        }
++        return 0;
++    }
++
+     if (fontGetMonospacedCharacterWidth() > width) {
+         return -1;
+     }
+@@ -69,7 +91,7 @@ int wordWrap(const char* string, int width, short* breakpoints, short* breakpoin
+         return -1;
+     }
+ 
+-    breakpoints[*breakpointsLengthPtr] = pch - string + 1;
++    breakpoints[*breakpointsLengthPtr] = pch - string;
+     *breakpointsLengthPtr += 1;
+ 
+     return 0;
+diff --git a/src/xfile.cc b/src/xfile.cc
+index f2ce72c..966f0d0 100644
+--- a/src/xfile.cc
++++ b/src/xfile.cc
+@@ -14,6 +14,7 @@
+ #include "file_find.h"
+ 
+ namespace fallout {
++FILE* zhOpen(const char*,const char*);
+ 
+ typedef enum XFileEnumerationEntryType {
+     XFILE_ENUMERATION_ENTRY_TYPE_FILE,
+@@ -79,6 +80,11 @@ XFile* xfileOpen(const char* filePath, const char* mode)
+     }
+ 
+     memset(stream, 0, sizeof(*stream));
++    if (FILE* file = zhOpen(filePath, mode)) {
++        stream->file = file;
++        stream->type = XFILE_TYPE_FILE;
++        return stream;
++    }
+ 
+     // NOTE: Compiled code uses different lengths.
+     char drive[COMPAT_MAX_DRIVE];
+diff --git a/src/zh.cc b/src/zh.cc
+new file mode 100644
+index 0000000..89a46be
+--- /dev/null
++++ b/src/zh.cc
+@@ -0,0 +1,193 @@
++#include "zh.h"
++#include "zhdraw.h"
++#include "color.h"
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <string>
++#include <vector>
++#include <unordered_map>
++extern "C" const unsigned char zhLexStart[], zhLexEnd[];
++namespace fallout {
++namespace {
++using Byte = unsigned char;
++struct ChinesePack {
++    std::vector<std::string> chars;
++    std::unordered_map<std::string,std::string> entries;
++    static bool read(FILE* f, void* dest, size_t n) {return std::fread(dest,1,n,f)==n;}
++    bool load(FILE* f){
++        uint32_t count, records;
++        char sig[4];
++        if(!read(f,sig,4)||memcmp(sig,"F2ZH",4)||!read(f,&count,4)||count>94*126||!read(f,&records,4)||records>150000)return false;
++        for(uint32_t i=0;i<count;i++){
++            char glyph[5]={}; if(!read(f,glyph,4))return false;
++            chars.emplace_back(glyph);
++        }
++        entries.reserve(records);
++        for(uint32_t i=0;i<records;i++){
++            uint16_t a,b;
++            if(!read(f,&a,2)||!read(f,&b,2)||a>192||b>1023||!a||!b)return false;
++            std::string key(a,' '), value(b,' ');
++            if(!read(f,key.data(),a)||!read(f,value.data(),b))return false;
++            entries.emplace(std::move(key),std::move(value));
++        }
++        return true;
++    }
++    ChinesePack(){
++        FILE* f=fmemopen(const_cast<unsigned char*>(zhLexStart),(uintptr_t)zhLexEnd-(uintptr_t)zhLexStart,"r"); if(!f)return;
++        if(!load(f)){entries.clear();chars.clear();}
++        fclose(f);
++    }
++};
++ChinesePack& pack(){ static ChinesePack loc;return loc;}
++FontManager* raw=nullptr;
++static inline bool pair(const char* s){
++    auto a=Byte(*s);
++    return a>=0xa1 && a<=0xfe && Byte(s[1])>=0x81 && Byte(s[1])<=0xfe;
++}
++static std::string decode(const char* s){
++    std::string u;
++    while(*s && *s!='\r' && *s!='\n'){
++        if(pair(s)){
++            size_t i=(Byte(*s)-0xa1)*126+(Byte(s[1])-0x81);
++            if(i<pack().chars.size())u+=pack().chars[i];
++            s+=2;
++        }else{
++            const Byte b=*s++;
++            if(b==0x95)u+="•";
++            else if(b>=128)u+=' ';
++            else u+=char(b);
++        }
++    }
++    return u;
++}
++int pixels(){int n=fontGetLineHeight();return n>=18 ? n-3:n;}
++int widthOf(const char* s){
++    if(!s)return 0;
++    if(!zhHas(s))return raw->getStringWidthProc(s);
++    std::string utf=decode(s);return zhWidth(utf.c_str(),pixels());
++}
++int monoWidth(const char* s){
++    return zhHas(s)?widthOf(s):raw->getMonospacedStringWidthProc(s);
++}
++int bufferSize(const char* s){
++    return zhHas(s)?widthOf(s)*fontGetLineHeight():raw->getBufferSizeProc(s);
++}
++int byteWidth(int c){
++    c &= 255;
++    if(c>=128)return std::max(1,(pixels()+1)/2-fontGetLetterSpacing());
++    return raw->getCharacterWidthProc(c);
++}
++void layeredDraw(unsigned char* dest,const char* s,int length,int pitch,int color){
++    if(!s||!*s||!dest||length<=0||pitch<=0)return;
++    if(!zhHas(s)){raw->drawTextProc(dest,s,length,pitch,color);return;}
++    std::string utf=decode(s);
++    const int h=pixels(), avail=std::min(length,pitch);
++    zhDraw(dest,pitch,avail,h,utf.c_str(),color&255,(color&FONT_SHADOW)!=0,_cmap);
++    if((color&FONT_UNDERLINE)&&h>0)
++        memset(dest+pitch*(h-1),color&255,std::min(avail,zhWidth(utf.c_str(),h)));
++}
++}
++bool zhHas(const char* s){
++    if(s)while(*s){if(pair(s))return true;++s;}
++    return false;
++}
++int zhFit(const char* s,int width){
++    if(!s||!*s||width<=0)return 0;
++    const int h=pixels();
++    int i=0;
++    while(s[i] && s[i]!='\n' && s[i]!='\r'){
++        const bool wide=pair(s+i);
++        int advance=wide||Byte(s[i])==0x95?h:(h+1)/2;
++        if(s[i]=='\t')advance=h*2;
++        if(advance>width)break;
++        width-=advance;i+=wide?2:1;
++    }
++    return i;
++}
++
++int zhDrawCardLabel(unsigned char* dest, int pitch, int width, int h, const char* text){
++    if(!dest || !text || width<=0 || width>pitch)return 0;
++    const auto label=decode(text);
++    int measured=zhWidth(label.c_str(),h);
++    if(h==17)
++        zhDraw(dest,pitch,width,h,label.c_str(),_colorTable[0],0,_cmap);
++    else
++        zhDrawInk(dest,pitch,width,h,label.c_str(),_colorTable[0],_cmap);
++    return std::min(width,measured);
++}
++
++// The parchment cards have their own bounds, unrelated to the 10-pixel list font.
++// Measure the same glyphs that are drawn and keep punctuation off the next line.
++bool zhDrawCardText(unsigned char* dest,int pitch,int width,int height,const char* text){
++    if(!dest || !zhHas(text) || width<=0 || height<=0 || width>pitch)return false;
++    struct Glyph { std::string utf; bool closing; bool opening; bool digit; };
++    std::vector<Glyph> glyphs;
++    for(const char* p=text;*p;){
++        int len=pair(p)?2:1;
++        const auto utf=decode(std::string(p,len).c_str());
++        p+=len;
++        if(utf.empty())continue;
++        glyphs.push_back({utf,
++            std::strstr("，。：！？、；％）》】」』”’…,.!?:;%)",utf.c_str())!=nullptr,
++            std::strstr("（《【「『“‘(",utf.c_str())!=nullptr,
++            utf.size()==1 && utf[0]>='0' && utf[0]<='9'});
++    }
++    const int n=static_cast<int>(glyphs.size());
++    for(int h:{14,13,12,11,10}){
++        std::vector<std::string> lines;
++        for(int begin=0;begin<n;){
++            int end=begin,used=0;
++            while(end<n){
++                int advance=zhWidth(glyphs[end].utf.c_str(),h);
++                if(used+advance>width)break;
++                used+=advance;
++                ++end;
++            }
++            if(end==begin)return false;
++            if(end<n){
++                if(n-end==1 && end-begin>=5)end-=2;
++                while(end>begin+1 && (glyphs[end].closing || glyphs[end-1].opening ||
++                      (glyphs[end-1].digit && glyphs[end].digit)))--end;
++            }
++            std::string line;
++            for(int j=begin;j<end;++j)line+=glyphs[j].utf;
++            lines.emplace_back(std::move(line));
++            begin=end;
++        }
++        int rows=static_cast<int>(lines.size());
++        if(!rows)return true;
++        int gap=rows==1 ? 0 : std::min(4,(height-rows*h)/(rows-1));
++        if((rows>1 && gap<(h>11?2:1)) || rows*h+(rows-1)*gap>height)continue;
++        for(int i=0;i<rows;i++){
++            zhDrawInk(dest+pitch*i*(h+gap),pitch,width,h,lines[i].c_str(),_colorTable[0],_cmap);
++        }
++        return true;
++    }
++    return false;
++}
++void zhAttach(FontManager* manager){
++    raw=manager;
++    fontDrawText=layeredDraw;
++    fontGetStringWidth=widthOf;
++    fontGetBufferSize=bufferSize;
++    fontGetMonospacedStringWidth=monoWidth;
++    fontGetCharacterWidth=byteWidth;
++}
++void zhMessage(const char* path,int id,char* dest,size_t limit){
++    if(!path||!dest||!limit)return;
++    std::string key=path;
++    for(char& ch:key){
++        if(ch=='\\')ch='/';
++        else if(ch>='A'&&ch<='Z')ch+='a'-'A';
++    }
++    auto start=key.find("game/");if(start==std::string::npos)start=key.find("dialog/");
++    if(start!=std::string::npos&&start>0)key.erase(0,start);
++    key+=':';key+=std::to_string(id);
++    auto& t=pack().entries;
++    const auto it=t.find(key);
++    if(it!=t.end()&&it->second.size()<limit)
++        std::memcpy(dest,it->second.c_str(),it->second.size()+1);
++}
++}
+diff --git a/src/zh.h b/src/zh.h
+new file mode 100644
+index 0000000..2910774
+--- /dev/null
++++ b/src/zh.h
+@@ -0,0 +1,11 @@
++#pragma once
++#include <stddef.h>
++#include "text_font.h"
++namespace fallout {
++bool zhHas(const char* s);
++int zhFit(const char* s, int width);
++void zhMessage(const char* path, int id, char* dest, size_t limit);
++int zhDrawCardLabel(unsigned char* dest, int pitch, int width, int height, const char* text);
++bool zhDrawCardText(unsigned char* dest, int pitch, int width, int height, const char* text);
++void zhAttach(FontManager* manager);
++}
+diff --git a/src/zh_media.cc b/src/zh_media.cc
+new file mode 100644
+index 0000000..5924e45
+--- /dev/null
++++ b/src/zh_media.cc
+@@ -0,0 +1,39 @@
++#include <stdio.h>
++#include <cstring>
++#include <string>
++#include <unordered_map>
++#include <cstdint>
++#include <utility>
++extern "C" const unsigned char zhMediaStart[], zhMediaEnd[];
++namespace fallout {
++using MediaTable = std::unordered_map<std::string,std::pair<const unsigned char*,size_t>>;
++static MediaTable makeTable(){
++    MediaTable idx;
++    const unsigned char* ptr=zhMediaStart;
++    size_t left=(uintptr_t)zhMediaEnd-(uintptr_t)zhMediaStart;
++    while(left>=6){
++        uint16_t k; uint32_t n;
++        memcpy(&k,ptr,2);memcpy(&n,ptr+2,4);
++        left-=6;ptr+=6;
++        if(k>left||n>left-k)break;
++        std::string key((const char*)ptr,k);
++        idx.emplace(std::move(key),std::make_pair(ptr+k,n));
++        ptr+=k+n;left-=k+n;
++    }
++    return idx;
++}
++FILE* zhOpen(const char* path,const char* mode){
++    if(mode[0]!='r'||strchr(mode,'+'))return nullptr;
++    const char c=path[0]|32;
++    if(c!='a'&&c!='p'&&c!='t')return nullptr;
++    static const auto idx=makeTable();
++    std::string key(path);
++    for(auto& ch:key){
++        if(ch=='\\')ch='/';
++        else if(ch>='A'&&ch<='Z')ch+='a'-'A';
++    }
++    auto it=idx.find(key);
++    if(it==idx.end())return nullptr;
++    return fmemopen(const_cast<unsigned char*>(it->second.first),it->second.second,"r");
++}
++}
